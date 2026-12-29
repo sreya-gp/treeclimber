@@ -10,7 +10,7 @@ body {
   height: 100%;
   overflow: hidden;
   background: radial-gradient(circle at top, #1f3d2b 0%, #0e1f16 70%, #08120d 100%);
-  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-family: "Trebuchet MS", "Segoe UI", system-ui, -apple-system, sans-serif;
   color: #f2f7f0;
 }
 
@@ -179,6 +179,7 @@ canvas {
 }
 
 h1 {
+  font-family: Georgia, "Times New Roman", serif;
   font-size: 28px;
   line-height: 1.1;
   margin-bottom: 8px;
@@ -186,6 +187,7 @@ h1 {
 }
 
 h2 {
+  font-family: Georgia, "Times New Roman", serif;
   font-size: 24px;
   margin-bottom: 14px;
   color: #f4faef;
