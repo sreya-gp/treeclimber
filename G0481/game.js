@@ -42,6 +42,11 @@
       label: "LEVEL 2 · PROGRESS",
       stressDelay: 0.28,
       totalGoalBranches: 4,
+      limits: {
+        minStressDelay: 0.22,
+        maxBlockerSpeed: 185,
+        maxJumpHeight: 126.9
+      },
       branches: [
         { id: "base", x: 260, y: H - 48, w: 440, h: 18, unstable: false },
         { id: "l2-1", x: 220, y: H - 135, w: 140, h: 16, unstable: false },
