@@ -66,6 +66,11 @@
     }
   };
 
+  const prefersReducedMotion =
+    typeof window !== "undefined" &&
+    window.matchMedia &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
   let currentLevel = 1;
   let gameState = "start"; // "start" | "playing"
   let firstHintDone = false;
@@ -138,6 +143,7 @@
       broken: false,
       fallVy: 0,
       credited: false,
+      successPulse: 0,
       isFirstTarget: Boolean(config.isFirstTarget),
       isGoal: Boolean(config.isGoal),
       state: "idle", // "idle" | "selected" | "completed"
@@ -151,6 +157,7 @@
         broken: false,
         fallVy: 0,
         credited: false,
+        successPulse: 0,
         state: "idle"
       }
     };
@@ -253,12 +260,14 @@
   }
 
   function update(dt) {
-    for (const leaf of leaves) {
-      leaf.y += leaf.speedY * dt;
-      leaf.swayPhase += dt * 1.4;
-      if (leaf.y > H + 20) {
-        leaf.y = -20;
-        leaf.x = Math.random() * W;
+    if (!prefersReducedMotion) {
+      for (const leaf of leaves) {
+        leaf.y += leaf.speedY * dt;
+        leaf.swayPhase += dt * 1.4;
+        if (leaf.y > H + 20) {
+          leaf.y = -20;
+          leaf.x = Math.random() * W;
+        }
       }
     }
 
@@ -327,6 +336,7 @@
               b.credited = true;
               completedCount += 1;
               score += 100;
+              b.successPulse = 1;
             }
             b.state = "completed";
           } else if (b.state !== "completed") {
@@ -352,6 +362,13 @@
           }
           break;
         }
+      }
+    }
+
+    // Decay success pulse tied to state changes
+    for (const b of branches) {
+      if (b.successPulse > 0) {
+        b.successPulse = Math.max(0, b.successPulse - dt * 2.8);
       }
     }
 
@@ -472,7 +489,10 @@
       if (b.y > H + 40) continue;
       ctx.save();
 
-      const shakeX = b.unstable && b.stressed && !b.broken ? (Math.random() - 0.5) * 6 : 0;
+      const shakeX =
+        !prefersReducedMotion && b.unstable && b.stressed && !b.broken
+          ? (Math.random() - 0.5) * 6
+          : 0;
       const drawX = b.x + shakeX;
 
       if (b.broken) ctx.globalAlpha = 0.55;
@@ -533,6 +553,16 @@
           ctx.textAlign = "right";
           ctx.textBaseline = "middle";
           ctx.fillText("✓", drawX + b.w - 8, b.y + b.h / 2 + 1);
+
+          // Clear success outline aligned to exact collision shape
+          if (b.successPulse > 0 && !prefersReducedMotion) {
+            const pad = (1 - b.successPulse) * 8;
+            ctx.strokeStyle = `rgba(126, 245, 155, ${b.successPulse.toFixed(2)})`;
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.roundRect(b.x - pad, b.y - pad, b.w + pad * 2, b.h + pad * 2, 8);
+            ctx.stroke();
+          }
         }
       }
 
