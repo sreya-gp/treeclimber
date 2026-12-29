@@ -591,6 +591,19 @@
   function drawBlockers() {
     for (const blk of blockers) {
       ctx.save();
+
+      // Mark the blocker's patrol lane before/behind it
+      ctx.fillStyle = "rgba(180, 48, 48, 0.14)";
+      ctx.strokeStyle = "rgba(255, 160, 160, 0.45)";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.roundRect(blk.minX, blk.y + 3, blk.maxX - blk.minX, blk.h - 6, 4);
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Draw the moving blocker
       ctx.fillStyle = "#8f2424";
       ctx.strokeStyle = "#ffb3b3";
       ctx.lineWidth = 2;
