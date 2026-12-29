@@ -11,14 +11,16 @@
   const finalBest = document.getElementById("finalBest");
   const startBtn = document.getElementById("startBtn");
   const restartBtn = document.getElementById("restartBtn");
+  const barRetryBtn = document.getElementById("barRetryBtn");
 
+  // Logical 960x540 playfield
   const W = canvas.width;
   const H = canvas.height;
-  const TRUNK_LEFT = 148;
-  const TRUNK_WIDTH = 184;
+  const TRUNK_LEFT = 330;
+  const TRUNK_WIDTH = 300;
   const GRAVITY = 1350;
-  const JUMP_VELOCITY = -620;
-  const MOVE_SPEED = 270;
+  const JUMP_VELOCITY = -600;
+  const MOVE_SPEED = 310;
 
   let gameState = "start"; // "start" | "playing" | "gameover"
   let bestHeight = 0;
@@ -32,9 +34,15 @@
     jump: false
   };
 
+  const pointer = {
+    active: false,
+    x: W / 2,
+    y: H / 2
+  };
+
   const player = {
     x: W / 2,
-    y: H - 120,
+    y: H - 98,
     vx: 0,
     vy: 0,
     radius: 15,
@@ -45,10 +53,27 @@
   let branches = [];
   let leaves = [];
 
+  /**
+   * Map client pointer coordinates through the canvas bounding rectangle
+   * into logical 960x540 canvas coordinates.
+   */
+  function mapPointerToCanvas(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) {
+      return { x: 0, y: 0 };
+    }
+    const x = ((clientX - rect.left) / rect.width) * W;
+    const y = ((clientY - rect.top) / rect.height) * H;
+    return {
+      x: Math.max(0, Math.min(W, x)),
+      y: Math.max(0, Math.min(H, y))
+    };
+  }
+
   function initLeaves() {
-    leaves = Array.from({ length: 22 }, (_, i) => ({
+    leaves = Array.from({ length: 28 }, (_, i) => ({
       x: Math.random() * W,
-      y: (i / 22) * H,
+      y: (i / 28) * H,
       size: 4 + Math.random() * 6,
       speedY: 16 + Math.random() * 24,
       swayPhase: Math.random() * Math.PI * 2,
@@ -58,15 +83,15 @@
 
   function createBranch(y, forceSafe = false) {
     const isUnstable = !forceSafe && Math.random() < 0.34;
-    const width = 88 + Math.random() * 44;
+    const width = 104 + Math.random() * 56;
     const side = Math.random() < 0.5 ? "left" : "right";
     let x;
     if (side === "left") {
-      x = 24 + Math.random() * (TRUNK_LEFT + 30 - 24);
+      x = 40 + Math.random() * (TRUNK_LEFT + 60 - 40);
     } else {
-      x = TRUNK_LEFT + TRUNK_WIDTH - 30 + Math.random() * (W - 24 - width - (TRUNK_LEFT + TRUNK_WIDTH - 30));
+      x = TRUNK_LEFT + TRUNK_WIDTH - 60 + Math.random() * (W - 40 - width - (TRUNK_LEFT + TRUNK_WIDTH - 60));
     }
-    x = Math.max(18, Math.min(W - width - 18, x));
+    x = Math.max(32, Math.min(W - width - 32, x));
 
     return {
       x,
@@ -85,18 +110,17 @@
     cameraY = 0;
     maxClimbPx = 0;
     player.x = W / 2;
-    player.y = H - 108;
+    player.y = H - 98;
     player.vx = 0;
     player.vy = 0;
     player.onGround = true;
     player.facing = 1;
 
     branches = [];
-    // Starting sturdy base bough
     branches.push({
-      x: W / 2 - 90,
-      y: H - 90,
-      w: 180,
+      x: W / 2 - 120,
+      y: H - 80,
+      w: 240,
       h: 16,
       unstable: false,
       broken: false,
@@ -105,10 +129,10 @@
       fallVy: 0
     });
 
-    let y = H - 195;
-    while (y > -200) {
-      branches.push(createBranch(y, y > H - 320));
-      y -= 86 + Math.random() * 28;
+    let y = H - 175;
+    while (y > -180) {
+      branches.push(createBranch(y, y > H - 280));
+      y -= 82 + Math.random() * 24;
     }
 
     scoreValue.textContent = "0 m";
@@ -137,7 +161,6 @@
   }
 
   function update(dt) {
-    // Ambient falling leaves
     for (const leaf of leaves) {
       leaf.y += leaf.speedY * dt;
       leaf.swayPhase += dt * 1.6;
@@ -149,14 +172,18 @@
 
     if (gameState !== "playing") return;
 
-    // Horizontal movement
     let moveDir = 0;
     if (keys.left) moveDir -= 1;
     if (keys.right) moveDir += 1;
+    if (pointer.active && moveDir === 0) {
+      if (pointer.x < player.x - 16) moveDir = -1;
+      else if (pointer.x > player.x + 16) moveDir = 1;
+    }
+
     player.vx = moveDir * MOVE_SPEED;
     if (moveDir !== 0) player.facing = moveDir;
 
-    if (keys.jump && player.onGround) {
+    if ((keys.jump || pointer.active) && player.onGround) {
       player.vy = JUMP_VELOCITY;
       player.onGround = false;
     }
@@ -167,13 +194,11 @@
     player.x += player.vx * dt;
     player.y += player.vy * dt;
 
-    // Screen horizontal wrap/clamp
     if (player.x < player.radius) player.x = player.radius;
     if (player.x > W - player.radius) player.x = W - player.radius;
 
     player.onGround = false;
 
-    // Branch collisions (only when falling)
     if (player.vy >= 0) {
       const currBottom = player.y + player.radius;
       for (const b of branches) {
@@ -193,7 +218,6 @@
       }
     }
 
-    // Update unstable branches
     for (const b of branches) {
       if (b.unstable && b.shakeTimer > 0 && !b.broken) {
         b.shakeTimer += dt;
@@ -208,8 +232,7 @@
       }
     }
 
-    // Camera follows player upward
-    const targetCamY = player.y - H * 0.42;
+    const targetCamY = player.y - H * 0.44;
     if (targetCamY < cameraY) {
       cameraY = targetCamY;
       maxClimbPx = Math.max(maxClimbPx, -cameraY);
@@ -221,17 +244,14 @@
       }
     }
 
-    // Spawn new branches above camera
     let highestY = branches.reduce((min, b) => Math.min(min, b.y), Infinity);
-    while (highestY > cameraY - 140) {
-      highestY -= 86 + Math.random() * 28;
+    while (highestY > cameraY - 120) {
+      highestY -= 82 + Math.random() * 24;
       branches.push(createBranch(highestY));
     }
 
-    // Prune branches far below screen
     branches = branches.filter((b) => b.y < cameraY + H + 120);
 
-    // Check fall off bottom
     if (player.y - player.radius > cameraY + H + 30) {
       triggerGameOver();
     }
@@ -247,8 +267,10 @@
 
     // Distant forest silhouettes
     ctx.fillStyle = "rgba(13, 29, 20, 0.55)";
-    ctx.fillRect(28, 0, 26, H);
-    ctx.fillRect(W - 62, 0, 34, H);
+    ctx.fillRect(58, 0, 34, H);
+    ctx.fillRect(140, 0, 22, H);
+    ctx.fillRect(W - 160, 0, 26, H);
+    ctx.fillRect(W - 84, 0, 40, H);
 
     // Main redwood trunk
     const trunkGrad = ctx.createLinearGradient(TRUNK_LEFT, 0, TRUNK_LEFT + TRUNK_WIDTH, 0);
@@ -258,22 +280,20 @@
     ctx.fillStyle = trunkGrad;
     ctx.fillRect(TRUNK_LEFT, 0, TRUNK_WIDTH, H);
 
-    // Bark ridges scrolling with camera
     ctx.strokeStyle = "rgba(38, 22, 13, 0.45)";
     ctx.lineWidth = 3;
     const offset = ((cameraY % 80) + 80) % 80;
     for (let y = -offset; y < H + 80; y += 80) {
       ctx.beginPath();
-      ctx.moveTo(TRUNK_LEFT + 34, y);
-      ctx.lineTo(TRUNK_LEFT + 34, y + 42);
-      ctx.moveTo(TRUNK_LEFT + 95, y + 22);
-      ctx.lineTo(TRUNK_LEFT + 95, y + 66);
-      ctx.moveTo(TRUNK_LEFT + 148, y + 8);
-      ctx.lineTo(TRUNK_LEFT + 148, y + 52);
+      ctx.moveTo(TRUNK_LEFT + 55, y);
+      ctx.lineTo(TRUNK_LEFT + 55, y + 42);
+      ctx.moveTo(TRUNK_LEFT + 150, y + 22);
+      ctx.lineTo(TRUNK_LEFT + 150, y + 66);
+      ctx.moveTo(TRUNK_LEFT + 245, y + 8);
+      ctx.lineTo(TRUNK_LEFT + 245, y + 52);
       ctx.stroke();
     }
 
-    // Drifting leaves
     for (const leaf of leaves) {
       const lx = leaf.x + Math.sin(leaf.swayPhase) * leaf.swayAmp;
       ctx.fillStyle = "rgba(149, 214, 126, 0.35)";
@@ -295,13 +315,11 @@
       if (b.broken) ctx.globalAlpha = 0.6;
 
       if (b.unstable) {
-        // Dry, cracked amber-brown branch
         ctx.fillStyle = "#9c6239";
         ctx.beginPath();
         ctx.roundRect(drawX, screenY, b.w, b.h, 6);
         ctx.fill();
 
-        // Crack lines
         ctx.strokeStyle = "#3f2210";
         ctx.lineWidth = 2;
         ctx.beginPath();
@@ -312,7 +330,6 @@
         ctx.lineTo(drawX + b.w * 0.62, screenY + b.h * 0.8);
         ctx.stroke();
       } else {
-        // Sturdy mossy branch
         ctx.fillStyle = "#5c3c27";
         ctx.beginPath();
         ctx.roundRect(drawX, screenY, b.w, b.h, 7);
@@ -332,19 +349,16 @@
     ctx.save();
     ctx.translate(player.x, screenY);
 
-    // Little forest squirrel/climber character
     ctx.fillStyle = "#e88848";
     ctx.beginPath();
     ctx.arc(0, 0, player.radius, 0, Math.PI * 2);
     ctx.fill();
 
-    // Belly highlight
     ctx.fillStyle = "#fbe0c2";
     ctx.beginPath();
     ctx.arc(player.facing * 3, 4, player.radius * 0.52, 0, Math.PI * 2);
     ctx.fill();
 
-    // Ears
     ctx.fillStyle = "#d47234";
     ctx.beginPath();
     ctx.moveTo(-8, -10);
@@ -355,7 +369,6 @@
     ctx.lineTo(0, -12);
     ctx.fill();
 
-    // Eyes
     ctx.fillStyle = "#191512";
     ctx.beginPath();
     ctx.arc(player.facing * 5 - 3, -3, 2.3, 0, Math.PI * 2);
@@ -396,8 +409,30 @@
     if (e.code === "ArrowUp" || e.code === "KeyW" || e.code === "Space") keys.jump = false;
   });
 
+  canvas.addEventListener("pointerdown", (e) => {
+    const pos = mapPointerToCanvas(e.clientX, e.clientY);
+    pointer.active = true;
+    pointer.x = pos.x;
+    pointer.y = pos.y;
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    if (!pointer.active) return;
+    const pos = mapPointerToCanvas(e.clientX, e.clientY);
+    pointer.x = pos.x;
+    pointer.y = pos.y;
+  });
+
+  window.addEventListener("pointerup", () => {
+    pointer.active = false;
+  });
+
   startBtn.addEventListener("click", startGame);
   restartBtn.addEventListener("click", startGame);
+  barRetryBtn.addEventListener("click", startGame);
+
+  // Expose corner mapping helper for verification
+  window.__canopyClimb = { mapPointerToCanvas, logicalWidth: W, logicalHeight: H };
 
   initLeaves();
   resetGame();
