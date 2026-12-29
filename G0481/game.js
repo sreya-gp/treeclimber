@@ -11,6 +11,7 @@
   const finalScore = document.getElementById("finalScore");
   const finalBest = document.getElementById("finalBest");
   const startBtn = document.getElementById("startBtn");
+  const nextLevelBtn = document.getElementById("nextLevelBtn");
   const restartBtn = document.getElementById("restartBtn");
   const barRetryBtn = document.getElementById("barRetryBtn");
 
@@ -22,15 +23,48 @@
   const GRAVITY = 1280;
   const JUMP_VELOCITY = -570;
   const MOVE_SPEED = 290;
-  const STRESS_DELAY = 0.45; // seconds before stressed unstable branch gives way
+  const LEVEL_CONFIGS = {
+    1: {
+      label: "LEVEL 1 · PROGRESS",
+      stressDelay: 0.45,
+      totalGoalBranches: 3,
+      branches: [
+        { id: "base", x: 240, y: H - 48, w: 480, h: 18, unstable: false },
+        { id: "first", x: 300, y: H - 150, w: 170, h: 16, unstable: false, isFirstTarget: true },
+        { id: "hazard-1", x: 500, y: H - 235, w: 150, h: 16, unstable: true },
+        { id: "mid-left", x: 250, y: H - 305, w: 165, h: 16, unstable: false },
+        { id: "hazard-2", x: 430, y: H - 380, w: 145, h: 16, unstable: true },
+        { id: "goal", x: 600, y: H - 425, w: 180, h: 18, unstable: false, isGoal: true }
+      ],
+      blockers: []
+    },
+    2: {
+      label: "LEVEL 2 · PROGRESS",
+      stressDelay: 0.25,
+      totalGoalBranches: 4,
+      branches: [
+        { id: "base", x: 260, y: H - 48, w: 440, h: 18, unstable: false },
+        { id: "l2-1", x: 220, y: H - 135, w: 140, h: 16, unstable: false },
+        { id: "l2-haz-1", x: 410, y: H - 205, w: 130, h: 16, unstable: true },
+        { id: "l2-2", x: 580, y: H - 265, w: 140, h: 16, unstable: false },
+        { id: "l2-haz-2", x: 380, y: H - 335, w: 130, h: 16, unstable: true },
+        { id: "l2-3", x: 200, y: H - 395, w: 140, h: 16, unstable: false },
+        { id: "goal", x: 410, y: H - 455, w: 150, h: 18, unstable: false, isGoal: true }
+      ],
+      blockers: [
+        { id: "blk-1", x: 320, y: H - 235, w: 44, h: 20, vx: 150, minX: 220, maxX: 660 },
+        { id: "blk-2", x: 540, y: H - 365, w: 44, h: 20, vx: -185, minX: 200, maxX: 680 }
+      ]
+    }
+  };
 
+  let currentLevel = 1;
   let gameState = "start"; // "start" | "playing"
   let firstHintDone = false;
   let trainingComplete = false;
   let completedCount = 0;
   let score = 0;
   let elapsedTime = 0;
-  const TOTAL_GOAL_BRANCHES = 3; // first, mid-left, goal
   let lastTime = 0;
 
   // Unified input state: keyboard and pointer map to the exact same actions
@@ -78,6 +112,7 @@
   };
 
   let branches = [];
+  let blockers = [];
   let leaves = [];
 
   function createInteractiveBranch(config) {
@@ -144,25 +179,24 @@
     }));
   }
 
-  function buildTrainingLayout() {
-    branches = [
-      createInteractiveBranch({ id: "base", x: 240, y: H - 48, w: 480, h: 18, unstable: false }),
-      createInteractiveBranch({ id: "first", x: 300, y: H - 150, w: 170, h: 16, unstable: false, isFirstTarget: true }),
-      createInteractiveBranch({ id: "hazard-1", x: 500, y: H - 235, w: 150, h: 16, unstable: true }),
-      createInteractiveBranch({ id: "mid-left", x: 250, y: H - 305, w: 165, h: 16, unstable: false }),
-      createInteractiveBranch({ id: "hazard-2", x: 430, y: H - 380, w: 145, h: 16, unstable: true }),
-      createInteractiveBranch({ id: "goal", x: 600, y: H - 425, w: 180, h: 18, unstable: false, isGoal: true })
-    ];
+  function buildLevelLayout(level) {
+    const cfg = LEVEL_CONFIGS[level];
+    branches = cfg.branches.map((b) => createInteractiveBranch(b));
+    blockers = cfg.blockers.map((blk) => ({
+      ...blk,
+      rest: { x: blk.x, y: blk.y, vx: blk.vx }
+    }));
   }
 
   function updateHud() {
-    scoreValue.textContent = `${completedCount} / ${TOTAL_GOAL_BRANCHES}`;
+    const cfg = LEVEL_CONFIGS[currentLevel];
+    scoreValue.textContent = `${completedCount} / ${cfg.totalGoalBranches}`;
     bestValue.textContent = `${score}`;
     timeValue.textContent = `${elapsedTime.toFixed(1)}s`;
   }
 
   function resetGame() {
-    firstHintDone = false;
+    firstHintDone = currentLevel !== 1;
     trainingComplete = false;
     completedCount = 0;
     score = 0;
@@ -177,23 +211,7 @@
     player.facing = player.rest.facing;
     player.state = player.rest.state;
 
-    if (branches.length === 0) {
-      buildTrainingLayout();
-    } else {
-      for (const b of branches) {
-        b.x = b.rest.x;
-        b.y = b.rest.y;
-        b.w = b.rest.w;
-        b.h = b.rest.h;
-        b.stressed = b.rest.stressed;
-        b.stressTimer = b.rest.stressTimer;
-        b.broken = b.rest.broken;
-        b.fallVy = b.rest.fallVy;
-        b.credited = b.rest.credited;
-        b.state = b.rest.state;
-      }
-    }
-
+    buildLevelLayout(currentLevel);
     updateHud();
   }
 
@@ -296,6 +314,11 @@
             updateHud();
             finalScore.textContent = `${score}`;
             finalBest.textContent = `${elapsedTime.toFixed(1)}s`;
+            if (currentLevel === 1) {
+              nextLevelBtn.classList.remove("hidden");
+            } else {
+              nextLevelBtn.classList.add("hidden");
+            }
             gameOverOverlay.classList.remove("hidden");
           }
           break;
@@ -304,10 +327,11 @@
     }
 
     // Update stressed unstable branches before they give way
+    const stressDelay = LEVEL_CONFIGS[currentLevel].stressDelay;
     for (const b of branches) {
       if (b.unstable && b.stressed && !b.broken) {
         b.stressTimer += dt;
-        if (b.stressTimer >= STRESS_DELAY) {
+        if (b.stressTimer >= stressDelay) {
           b.broken = true;
           b.fallVy = 110;
         }
@@ -315,6 +339,30 @@
       if (b.broken) {
         b.fallVy += 900 * dt;
         b.y += b.fallVy * dt;
+      }
+    }
+
+    // Update moving blockers (Level 2)
+    for (const blk of blockers) {
+      blk.x += blk.vx * dt;
+      if (blk.x <= blk.minX) {
+        blk.x = blk.minX;
+        blk.vx = Math.abs(blk.vx);
+      } else if (blk.x + blk.w >= blk.maxX) {
+        blk.x = blk.maxX - blk.w;
+        blk.vx = -Math.abs(blk.vx);
+      }
+      // Sprite-bounds collision with player
+      if (
+        player.x + player.radius > blk.x &&
+        player.x - player.radius < blk.x + blk.w &&
+        player.y + player.radius > blk.y &&
+        player.y - player.radius < blk.y + blk.h
+      ) {
+        player.x = player.rest.x;
+        player.y = player.rest.y;
+        player.vx = 0;
+        player.vy = 0;
       }
     }
 
@@ -540,9 +588,30 @@
     ctx.restore();
   }
 
+  function drawBlockers() {
+    for (const blk of blockers) {
+      ctx.save();
+      ctx.fillStyle = "#8f2424";
+      ctx.strokeStyle = "#ffb3b3";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(blk.x, blk.y, blk.w, blk.h, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = "#ffe6e6";
+      ctx.beginPath();
+      ctx.arc(blk.x + blk.w * 0.3, blk.y + blk.h * 0.5, 2.5, 0, Math.PI * 2);
+      ctx.arc(blk.x + blk.w * 0.7, blk.y + blk.h * 0.5, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
   function render() {
     drawBackground();
     drawBranches();
+    drawBlockers();
     drawFirstInteractionHint();
     drawPlayer();
   }
@@ -599,6 +668,10 @@
   window.addEventListener("blur", clearHeldInputs);
 
   startBtn.addEventListener("click", startGame);
+  nextLevelBtn.addEventListener("click", () => {
+    currentLevel = 2;
+    startGame();
+  });
   restartBtn.addEventListener("click", startGame);
   barRetryBtn.addEventListener("click", startGame);
 
