@@ -8,6 +8,9 @@
   const timeValue = document.getElementById("timeValue");
   const startOverlay = document.getElementById("startOverlay");
   const gameOverOverlay = document.getElementById("gameOverOverlay");
+  const endBadge = document.getElementById("endBadge");
+  const endTitle = document.getElementById("endTitle");
+  const endReason = document.getElementById("endReason");
   const finalScore = document.getElementById("finalScore");
   const finalBest = document.getElementById("finalBest");
   const startBtn = document.getElementById("startBtn");
@@ -67,6 +70,7 @@
   let gameState = "start"; // "start" | "playing"
   let firstHintDone = false;
   let trainingComplete = false;
+  let outcomeShown = false;
   let completedCount = 0;
   let score = 0;
   let elapsedTime = 0;
@@ -200,9 +204,29 @@
     timeValue.textContent = `${elapsedTime.toFixed(1)}s`;
   }
 
+  function showOutcome(isWin, badgeText, titleText, reasonText) {
+    if (outcomeShown) return; // Ensure only one result appears
+    outcomeShown = true;
+    trainingComplete = true;
+    updateHud();
+    endBadge.textContent = badgeText;
+    endBadge.className = isWin ? "badge" : "badge warn";
+    endTitle.textContent = titleText;
+    endReason.textContent = reasonText;
+    finalScore.textContent = `${score}`;
+    finalBest.textContent = `${elapsedTime.toFixed(1)}s`;
+    if (isWin && currentLevel === 1) {
+      nextLevelBtn.classList.remove("hidden");
+    } else {
+      nextLevelBtn.classList.add("hidden");
+    }
+    gameOverOverlay.classList.remove("hidden");
+  }
+
   function resetGame() {
     firstHintDone = currentLevel !== 1;
     trainingComplete = false;
+    outcomeShown = false;
     completedCount = 0;
     score = 0;
     elapsedTime = 0;
@@ -313,18 +337,18 @@
             firstHintDone = true;
           }
 
-          if (b.isGoal && !trainingComplete) {
-            trainingComplete = true;
-            player.state = "completed";
-            updateHud();
-            finalScore.textContent = `${score}`;
-            finalBest.textContent = `${elapsedTime.toFixed(1)}s`;
-            if (currentLevel === 1) {
-              nextLevelBtn.classList.remove("hidden");
-            } else {
-              nextLevelBtn.classList.add("hidden");
+          if (b.isGoal && !outcomeShown) {
+            const cfg = LEVEL_CONFIGS[currentLevel];
+            // Require every mandatory condition: all sturdy goal branches climbed
+            if (completedCount === cfg.totalGoalBranches) {
+              player.state = "completed";
+              showOutcome(
+                true,
+                `LEVEL ${currentLevel} COMPLETE`,
+                "Canopy Reached!",
+                `You climbed all ${cfg.totalGoalBranches} sturdy boughs while avoiding unstable branches.`
+              );
             }
-            gameOverOverlay.classList.remove("hidden");
           }
           break;
         }
@@ -359,15 +383,18 @@
       }
       // Sprite-bounds collision with player
       if (
+        !outcomeShown &&
         player.x + player.radius > blk.x &&
         player.x - player.radius < blk.x + blk.w &&
         player.y + player.radius > blk.y &&
         player.y - player.radius < blk.y + blk.h
       ) {
-        player.x = player.rest.x;
-        player.y = player.rest.y;
-        player.vx = 0;
-        player.vy = 0;
+        showOutcome(
+          false,
+          "BLOCKER HIT",
+          "Climber Knocked Down",
+          "A moving blocker intercepted your climb."
+        );
       }
     }
 
