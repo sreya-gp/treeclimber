@@ -19,23 +19,34 @@
   const GRAVITY = 1280;
   const JUMP_VELOCITY = -570;
   const MOVE_SPEED = 290;
+  const STRESS_DELAY = 0.45; // seconds before stressed unstable branch gives way
 
   let gameState = "start"; // "start" | "playing"
   let firstHintDone = false;
   let trainingComplete = false;
   let lastTime = 0;
 
-  const keys = {
-    left: false,
-    right: false,
-    jump: false
-  };
+  // Unified input state: keyboard and pointer map to the exact same actions
+  const keyInput = { left: false, right: false, jump: false };
+  const pointerInput = { active: false, left: false, right: false, jump: false, x: W / 2, y: H / 2 };
 
-  const pointer = {
-    active: false,
-    x: W / 2,
-    y: H / 2
-  };
+  function getActiveActions() {
+    return {
+      left: keyInput.left || pointerInput.left,
+      right: keyInput.right || pointerInput.right,
+      jump: keyInput.jump || pointerInput.jump
+    };
+  }
+
+  function clearHeldInputs() {
+    keyInput.left = false;
+    keyInput.right = false;
+    keyInput.jump = false;
+    pointerInput.active = false;
+    pointerInput.left = false;
+    pointerInput.right = false;
+    pointerInput.jump = false;
+  }
 
   // Interactive object: player (position, shape, state, rest)
   const player = {
@@ -71,6 +82,10 @@
       w: config.w,
       h: config.h,
       unstable: config.unstable,
+      stressed: false,
+      stressTimer: 0,
+      broken: false,
+      fallVy: 0,
       isFirstTarget: Boolean(config.isFirstTarget),
       isGoal: Boolean(config.isGoal),
       state: "idle", // "idle" | "selected" | "completed"
@@ -79,15 +94,15 @@
         y: config.y,
         w: config.w,
         h: config.h,
+        stressed: false,
+        stressTimer: 0,
+        broken: false,
+        fallVy: 0,
         state: "idle"
       }
     };
   }
 
-  /**
-   * Map client pointer coordinates through the canvas bounding rectangle
-   * into logical 960x540 canvas coordinates.
-   */
   function mapPointerToCanvas(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) {
@@ -99,6 +114,14 @@
       x: Math.max(0, Math.min(W, x)),
       y: Math.max(0, Math.min(H, y))
     };
+  }
+
+  function updatePointerActions(pos) {
+    pointerInput.x = pos.x;
+    pointerInput.y = pos.y;
+    pointerInput.left = pos.x < player.x - 16;
+    pointerInput.right = pos.x > player.x + 16;
+    pointerInput.jump = true;
   }
 
   function initLeaves() {
@@ -116,8 +139,8 @@
     branches = [
       createInteractiveBranch({ id: "base", x: 240, y: H - 48, w: 480, h: 18, unstable: false }),
       createInteractiveBranch({ id: "first", x: 300, y: H - 150, w: 170, h: 16, unstable: false, isFirstTarget: true }),
-      createInteractiveBranch({ id: "hazard-1", x: 520, y: H - 235, w: 150, h: 16, unstable: true }),
-      createInteractiveBranch({ id: "mid-left", x: 230, y: H - 305, w: 165, h: 16, unstable: false }),
+      createInteractiveBranch({ id: "hazard-1", x: 500, y: H - 235, w: 150, h: 16, unstable: true }),
+      createInteractiveBranch({ id: "mid-left", x: 250, y: H - 305, w: 165, h: 16, unstable: false }),
       createInteractiveBranch({ id: "hazard-2", x: 430, y: H - 380, w: 145, h: 16, unstable: true }),
       createInteractiveBranch({ id: "goal", x: 600, y: H - 425, w: 180, h: 18, unstable: false, isGoal: true })
     ];
@@ -126,8 +149,8 @@
   function resetGame() {
     firstHintDone = false;
     trainingComplete = false;
+    clearHeldInputs();
 
-    // Restore player from rest values
     player.x = player.rest.x;
     player.y = player.rest.y;
     player.vx = player.rest.vx;
@@ -136,7 +159,6 @@
     player.facing = player.rest.facing;
     player.state = player.rest.state;
 
-    // Restore branches from rest values
     if (branches.length === 0) {
       buildTrainingLayout();
     } else {
@@ -145,6 +167,10 @@
         b.y = b.rest.y;
         b.w = b.rest.w;
         b.h = b.rest.h;
+        b.stressed = b.rest.stressed;
+        b.stressTimer = b.rest.stressTimer;
+        b.broken = b.rest.broken;
+        b.fallVy = b.rest.fallVy;
         b.state = b.rest.state;
       }
     }
@@ -173,26 +199,23 @@
 
     if (gameState !== "playing") return;
 
+    const actions = getActiveActions();
+
     let moveDir = 0;
-    if (keys.left) moveDir -= 1;
-    if (keys.right) moveDir += 1;
-    if (pointer.active && moveDir === 0) {
-      if (pointer.x < player.x - 16) moveDir = -1;
-      else if (pointer.x > player.x + 16) moveDir = 1;
-    }
+    if (actions.left) moveDir -= 1;
+    if (actions.right) moveDir += 1;
 
     player.vx = moveDir * MOVE_SPEED;
     if (moveDir !== 0) player.facing = moveDir;
 
-    if ((keys.jump || pointer.active) && player.onGround) {
+    if (actions.jump && player.onGround) {
       player.vy = JUMP_VELOCITY;
       player.onGround = false;
     }
 
-    // Update player state: selected while actively moving/airborne, completed when goal reached
     if (trainingComplete) {
       player.state = "completed";
-    } else if (moveDir !== 0 || !player.onGround || pointer.active) {
+    } else if (moveDir !== 0 || !player.onGround) {
       player.state = "selected";
     } else {
       player.state = "idle";
@@ -209,7 +232,6 @@
 
     player.onGround = false;
 
-    // Reset non-completed branch selection each frame
     for (const b of branches) {
       if (b.state === "selected") b.state = "idle";
     }
@@ -217,6 +239,7 @@
     if (player.vy >= 0) {
       const currBottom = player.y + player.radius;
       for (const b of branches) {
+        if (b.broken) continue;
         const withinX = player.x + player.radius * 0.65 >= b.x && player.x - player.radius * 0.65 <= b.x + b.w;
         const crossedTop = prevBottom <= b.y + 6 && currBottom >= b.y;
         if (withinX && crossedTop) {
@@ -224,7 +247,10 @@
           player.vy = 0;
           player.onGround = true;
 
-          if (!b.unstable && b.id !== "base") {
+          if (b.unstable) {
+            b.stressed = true;
+            b.state = "selected";
+          } else if (b.id !== "base") {
             b.state = "completed";
           } else if (b.state !== "completed") {
             b.state = "selected";
@@ -242,6 +268,21 @@
           }
           break;
         }
+      }
+    }
+
+    // Update stressed unstable branches before they give way
+    for (const b of branches) {
+      if (b.unstable && b.stressed && !b.broken) {
+        b.stressTimer += dt;
+        if (b.stressTimer >= STRESS_DELAY) {
+          b.broken = true;
+          b.fallVy = 110;
+        }
+      }
+      if (b.broken) {
+        b.fallVy += 900 * dt;
+        b.y += b.fallVy * dt;
       }
     }
 
@@ -309,11 +350,16 @@
 
   function drawBranches() {
     for (const b of branches) {
+      if (b.y > H + 40) continue;
       ctx.save();
 
-      // Distinct state styling: idle, selected, completed
+      const shakeX = b.unstable && b.stressed && !b.broken ? (Math.random() - 0.5) * 6 : 0;
+      const drawX = b.x + shakeX;
+
+      if (b.broken) ctx.globalAlpha = 0.55;
+
       if (b.state === "selected") {
-        ctx.shadowColor = "#ffe066";
+        ctx.shadowColor = b.stressed ? "#ff6b4a" : "#ffe066";
         ctx.shadowBlur = 12;
       } else if (b.state === "completed") {
         ctx.shadowColor = "#7ef59b";
@@ -321,12 +367,12 @@
       }
 
       if (b.unstable) {
-        ctx.fillStyle = "#b86b35";
-        ctx.strokeStyle = b.state === "selected" ? "#ffe066" : "#ffd199";
-        ctx.lineWidth = b.state === "selected" ? 3 : 2;
+        ctx.fillStyle = b.stressed ? "#c94c2e" : "#b86b35";
+        ctx.strokeStyle = b.stressed ? "#ff9e80" : b.state === "selected" ? "#ffe066" : "#ffd199";
+        ctx.lineWidth = b.stressed || b.state === "selected" ? 3 : 2;
         ctx.setLineDash([6, 4]);
         ctx.beginPath();
-        ctx.roundRect(b.x, b.y, b.w, b.h, 6);
+        ctx.roundRect(drawX, b.y, b.w, b.h, 6);
         ctx.fill();
         ctx.stroke();
         ctx.setLineDash([]);
@@ -334,25 +380,32 @@
         ctx.strokeStyle = "#3a1b0a";
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(b.x + b.w * 0.34, b.y);
-        ctx.lineTo(b.x + b.w * 0.42, b.y + b.h * 0.65);
-        ctx.lineTo(b.x + b.w * 0.48, b.y + b.h);
-        ctx.moveTo(b.x + b.w * 0.68, b.y + 2);
-        ctx.lineTo(b.x + b.w * 0.62, b.y + b.h * 0.85);
+        ctx.moveTo(drawX + b.w * 0.34, b.y);
+        ctx.lineTo(drawX + b.w * 0.42, b.y + b.h * 0.65);
+        ctx.lineTo(drawX + b.w * 0.48, b.y + b.h);
+        ctx.moveTo(drawX + b.w * 0.68, b.y + 2);
+        ctx.lineTo(drawX + b.w * 0.62, b.y + b.h * 0.85);
         ctx.stroke();
+
+        if (b.stressed && !b.broken) {
+          ctx.fillStyle = "#ffd1c4";
+          ctx.font = "bold 11px Segoe UI, sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText("STRESSED!", drawX + b.w / 2, b.y - 8);
+        }
       } else {
         ctx.fillStyle = "#6e462c";
         ctx.strokeStyle =
           b.state === "completed" ? "#7ef59b" : b.state === "selected" ? "#ffe066" : "#d9f7c8";
         ctx.lineWidth = b.state === "idle" ? 2 : 3;
         ctx.beginPath();
-        ctx.roundRect(b.x, b.y, b.w, b.h, 7);
+        ctx.roundRect(drawX, b.y, b.w, b.h, 7);
         ctx.fill();
         ctx.stroke();
 
         ctx.fillStyle = b.state === "completed" ? "#9ff77e" : b.isGoal ? "#a6f279" : "#7ee063";
         ctx.beginPath();
-        ctx.roundRect(b.x + 2, b.y - 3, b.w - 4, 7, 4);
+        ctx.roundRect(drawX + 2, b.y - 3, b.w - 4, 7, 4);
         ctx.fill();
 
         if (b.state === "completed") {
@@ -360,7 +413,7 @@
           ctx.font = "bold 11px Segoe UI, sans-serif";
           ctx.textAlign = "right";
           ctx.textBaseline = "middle";
-          ctx.fillText("✓", b.x + b.w - 8, b.y + b.h / 2 + 1);
+          ctx.fillText("✓", drawX + b.w - 8, b.y + b.h / 2 + 1);
         }
       }
 
@@ -405,7 +458,6 @@
     ctx.save();
     ctx.translate(player.x, player.y);
 
-    // Distinct state styling for player: idle, selected, completed
     if (player.state === "selected") {
       ctx.shadowColor = "#ffe066";
       ctx.shadowBlur = 12;
@@ -467,37 +519,41 @@
   }
 
   window.addEventListener("keydown", (e) => {
-    if (e.code === "ArrowLeft" || e.code === "KeyA") keys.left = true;
-    if (e.code === "ArrowRight" || e.code === "KeyD") keys.right = true;
+    if (e.code === "ArrowLeft" || e.code === "KeyA") keyInput.left = true;
+    if (e.code === "ArrowRight" || e.code === "KeyD") keyInput.right = true;
     if (e.code === "ArrowUp" || e.code === "KeyW" || e.code === "Space") {
-      keys.jump = true;
+      keyInput.jump = true;
       if (gameState === "playing") e.preventDefault();
     }
   });
 
   window.addEventListener("keyup", (e) => {
-    if (e.code === "ArrowLeft" || e.code === "KeyA") keys.left = false;
-    if (e.code === "ArrowRight" || e.code === "KeyD") keys.right = false;
-    if (e.code === "ArrowUp" || e.code === "KeyW" || e.code === "Space") keys.jump = false;
+    if (e.code === "ArrowLeft" || e.code === "KeyA") keyInput.left = false;
+    if (e.code === "ArrowRight" || e.code === "KeyD") keyInput.right = false;
+    if (e.code === "ArrowUp" || e.code === "KeyW" || e.code === "Space") keyInput.jump = false;
   });
 
   canvas.addEventListener("pointerdown", (e) => {
     const pos = mapPointerToCanvas(e.clientX, e.clientY);
-    pointer.active = true;
-    pointer.x = pos.x;
-    pointer.y = pos.y;
+    pointerInput.active = true;
+    updatePointerActions(pos);
   });
 
   canvas.addEventListener("pointermove", (e) => {
-    if (!pointer.active) return;
+    if (!pointerInput.active) return;
     const pos = mapPointerToCanvas(e.clientX, e.clientY);
-    pointer.x = pos.x;
-    pointer.y = pos.y;
+    updatePointerActions(pos);
   });
 
   window.addEventListener("pointerup", () => {
-    pointer.active = false;
+    pointerInput.active = false;
+    pointerInput.left = false;
+    pointerInput.right = false;
+    pointerInput.jump = false;
   });
+
+  // Clear all held inputs when window loses focus
+  window.addEventListener("blur", clearHeldInputs);
 
   startBtn.addEventListener("click", startGame);
   restartBtn.addEventListener("click", startGame);
@@ -506,9 +562,20 @@
   window.__canopyClimb = {
     mapPointerToCanvas,
     resetGame,
+    clearHeldInputs,
+    getActiveActions,
     getState: () => ({
       player: { x: player.x, y: player.y, shape: player.shape, state: player.state, rest: player.rest },
-      branches: branches.map((b) => ({ id: b.id, x: b.x, y: b.y, shape: b.shape, state: b.state, rest: b.rest }))
+      branches: branches.map((b) => ({
+        id: b.id,
+        x: b.x,
+        y: b.y,
+        shape: b.shape,
+        stressed: b.stressed,
+        broken: b.broken,
+        state: b.state,
+        rest: b.rest
+      }))
     }),
     logicalWidth: W,
     logicalHeight: H
