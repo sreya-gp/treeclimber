@@ -37,18 +37,52 @@
     y: H / 2
   };
 
+  // Interactive object: player (position, shape, state, rest)
   const player = {
     x: W / 2,
     y: H - 66,
     vx: 0,
     vy: 0,
+    shape: "circle",
     radius: 15,
     onGround: false,
-    facing: 1
+    facing: 1,
+    state: "idle", // "idle" | "selected" | "completed"
+    rest: {
+      x: W / 2,
+      y: H - 66,
+      vx: 0,
+      vy: 0,
+      onGround: true,
+      facing: 1,
+      state: "idle"
+    }
   };
 
   let branches = [];
   let leaves = [];
+
+  function createInteractiveBranch(config) {
+    return {
+      id: config.id,
+      x: config.x,
+      y: config.y,
+      shape: "rect",
+      w: config.w,
+      h: config.h,
+      unstable: config.unstable,
+      isFirstTarget: Boolean(config.isFirstTarget),
+      isGoal: Boolean(config.isGoal),
+      state: "idle", // "idle" | "selected" | "completed"
+      rest: {
+        x: config.x,
+        y: config.y,
+        w: config.w,
+        h: config.h,
+        state: "idle"
+      }
+    };
+  }
 
   /**
    * Map client pointer coordinates through the canvas bounding rectangle
@@ -79,34 +113,42 @@
   }
 
   function buildTrainingLayout() {
-    // Fixed single-screen training layout: no time pressure, later hazards inactive
     branches = [
-      // Ground / base bough
-      { x: 240, y: H - 48, w: 480, h: 18, unstable: false, isFirstTarget: false, isGoal: false },
-      // First interaction target (marked with short hint)
-      { x: 300, y: H - 150, w: 170, h: 16, unstable: false, isFirstTarget: true, isGoal: false },
-      // Inactive hazard (unstable branch) to learn to spot & avoid
-      { x: 520, y: H - 235, w: 150, h: 16, unstable: true, isFirstTarget: false, isGoal: false },
-      // Sturdy mid-left bough
-      { x: 230, y: H - 305, w: 165, h: 16, unstable: false, isFirstTarget: false, isGoal: false },
-      // Inactive hazard (unstable branch) higher up
-      { x: 430, y: H - 380, w: 145, h: 16, unstable: true, isFirstTarget: false, isGoal: false },
-      // Top canopy perch (training goal)
-      { x: 600, y: H - 425, w: 180, h: 18, unstable: false, isFirstTarget: false, isGoal: true }
+      createInteractiveBranch({ id: "base", x: 240, y: H - 48, w: 480, h: 18, unstable: false }),
+      createInteractiveBranch({ id: "first", x: 300, y: H - 150, w: 170, h: 16, unstable: false, isFirstTarget: true }),
+      createInteractiveBranch({ id: "hazard-1", x: 520, y: H - 235, w: 150, h: 16, unstable: true }),
+      createInteractiveBranch({ id: "mid-left", x: 230, y: H - 305, w: 165, h: 16, unstable: false }),
+      createInteractiveBranch({ id: "hazard-2", x: 430, y: H - 380, w: 145, h: 16, unstable: true }),
+      createInteractiveBranch({ id: "goal", x: 600, y: H - 425, w: 180, h: 18, unstable: false, isGoal: true })
     ];
   }
 
   function resetGame() {
     firstHintDone = false;
     trainingComplete = false;
-    player.x = W / 2;
-    player.y = H - 66;
-    player.vx = 0;
-    player.vy = 0;
-    player.onGround = true;
-    player.facing = 1;
 
-    buildTrainingLayout();
+    // Restore player from rest values
+    player.x = player.rest.x;
+    player.y = player.rest.y;
+    player.vx = player.rest.vx;
+    player.vy = player.rest.vy;
+    player.onGround = player.rest.onGround;
+    player.facing = player.rest.facing;
+    player.state = player.rest.state;
+
+    // Restore branches from rest values
+    if (branches.length === 0) {
+      buildTrainingLayout();
+    } else {
+      for (const b of branches) {
+        b.x = b.rest.x;
+        b.y = b.rest.y;
+        b.w = b.rest.w;
+        b.h = b.rest.h;
+        b.state = b.rest.state;
+      }
+    }
+
     scoreValue.textContent = "Step 1";
     bestValue.textContent = "Training";
   }
@@ -147,6 +189,15 @@
       player.onGround = false;
     }
 
+    // Update player state: selected while actively moving/airborne, completed when goal reached
+    if (trainingComplete) {
+      player.state = "completed";
+    } else if (moveDir !== 0 || !player.onGround || pointer.active) {
+      player.state = "selected";
+    } else {
+      player.state = "idle";
+    }
+
     const prevBottom = player.y + player.radius;
 
     player.vy += GRAVITY * dt;
@@ -158,6 +209,11 @@
 
     player.onGround = false;
 
+    // Reset non-completed branch selection each frame
+    for (const b of branches) {
+      if (b.state === "selected") b.state = "idle";
+    }
+
     if (player.vy >= 0) {
       const currBottom = player.y + player.radius;
       for (const b of branches) {
@@ -168,7 +224,12 @@
           player.vy = 0;
           player.onGround = true;
 
-          // Remove first-interaction hint after landing on the first target
+          if (!b.unstable && b.id !== "base") {
+            b.state = "completed";
+          } else if (b.state !== "completed") {
+            b.state = "selected";
+          }
+
           if (b.isFirstTarget && !firstHintDone) {
             firstHintDone = true;
             scoreValue.textContent = "Climbing";
@@ -176,6 +237,7 @@
 
           if (b.isGoal && !trainingComplete) {
             trainingComplete = true;
+            player.state = "completed";
             scoreValue.textContent = "Canopy!";
           }
           break;
@@ -183,7 +245,6 @@
       }
     }
 
-    // No time pressure / no fall death: keep player on the forest floor if they slip
     if (player.y + player.radius > H - 20) {
       player.y = H - 20 - player.radius;
       player.vy = 0;
@@ -192,7 +253,6 @@
   }
 
   function drawBackground() {
-    // Muted, low-contrast forest backdrop so usable objects stand out
     const skyGrad = ctx.createLinearGradient(0, 0, 0, H);
     skyGrad.addColorStop(0, "#172b20");
     skyGrad.addColorStop(0.6, "#1f3829");
@@ -200,7 +260,6 @@
     ctx.fillStyle = skyGrad;
     ctx.fillRect(0, 0, W, H);
 
-    // Soft distant sunbeams
     ctx.fillStyle = "rgba(180, 220, 165, 0.04)";
     ctx.beginPath();
     ctx.moveTo(140, 0);
@@ -210,14 +269,12 @@
     ctx.closePath();
     ctx.fill();
 
-    // Distant muted tree silhouettes
     ctx.fillStyle = "rgba(11, 22, 16, 0.55)";
     ctx.fillRect(52, 0, 36, H);
     ctx.fillRect(145, 0, 24, H);
     ctx.fillRect(W - 175, 0, 28, H);
     ctx.fillRect(W - 86, 0, 42, H);
 
-    // Central redwood trunk (muted bark so bright branches pop)
     const trunkGrad = ctx.createLinearGradient(TRUNK_LEFT, 0, TRUNK_LEFT + TRUNK_WIDTH, 0);
     trunkGrad.addColorStop(0, "#382419");
     trunkGrad.addColorStop(0.5, "#4a3022");
@@ -225,7 +282,6 @@
     ctx.fillStyle = trunkGrad;
     ctx.fillRect(TRUNK_LEFT, 0, TRUNK_WIDTH, H);
 
-    // Subtle bark lines
     ctx.strokeStyle = "rgba(24, 14, 9, 0.4)";
     ctx.lineWidth = 2;
     for (let y = 20; y < H; y += 72) {
@@ -239,11 +295,9 @@
       ctx.stroke();
     }
 
-    // Muted mossy forest floor
     ctx.fillStyle = "#182d20";
     ctx.fillRect(0, H - 20, W, 20);
 
-    // Ambient drifting leaves
     for (const leaf of leaves) {
       const lx = leaf.x + Math.sin(leaf.swayPhase) * leaf.swayAmp;
       ctx.fillStyle = "rgba(135, 185, 118, 0.22)";
@@ -257,11 +311,19 @@
     for (const b of branches) {
       ctx.save();
 
+      // Distinct state styling: idle, selected, completed
+      if (b.state === "selected") {
+        ctx.shadowColor = "#ffe066";
+        ctx.shadowBlur = 12;
+      } else if (b.state === "completed") {
+        ctx.shadowColor = "#7ef59b";
+        ctx.shadowBlur = 12;
+      }
+
       if (b.unstable) {
-        // High-contrast inactive hazard: warm amber wood + dark cracks + dashed outline
         ctx.fillStyle = "#b86b35";
-        ctx.strokeStyle = "#ffd199";
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = b.state === "selected" ? "#ffe066" : "#ffd199";
+        ctx.lineWidth = b.state === "selected" ? 3 : 2;
         ctx.setLineDash([6, 4]);
         ctx.beginPath();
         ctx.roundRect(b.x, b.y, b.w, b.h, 6);
@@ -269,7 +331,6 @@
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // Crack lines
         ctx.strokeStyle = "#3a1b0a";
         ctx.lineWidth = 2;
         ctx.beginPath();
@@ -280,19 +341,27 @@
         ctx.lineTo(b.x + b.w * 0.62, b.y + b.h * 0.85);
         ctx.stroke();
       } else {
-        // High-contrast usable sturdy branch: rich wood + bright lime moss cap + crisp rim
         ctx.fillStyle = "#6e462c";
-        ctx.strokeStyle = "#d9f7c8";
-        ctx.lineWidth = 2;
+        ctx.strokeStyle =
+          b.state === "completed" ? "#7ef59b" : b.state === "selected" ? "#ffe066" : "#d9f7c8";
+        ctx.lineWidth = b.state === "idle" ? 2 : 3;
         ctx.beginPath();
         ctx.roundRect(b.x, b.y, b.w, b.h, 7);
         ctx.fill();
         ctx.stroke();
 
-        ctx.fillStyle = b.isGoal ? "#a6f279" : "#7ee063";
+        ctx.fillStyle = b.state === "completed" ? "#9ff77e" : b.isGoal ? "#a6f279" : "#7ee063";
         ctx.beginPath();
         ctx.roundRect(b.x + 2, b.y - 3, b.w - 4, 7, 4);
         ctx.fill();
+
+        if (b.state === "completed") {
+          ctx.fillStyle = "#102818";
+          ctx.font = "bold 11px Segoe UI, sans-serif";
+          ctx.textAlign = "right";
+          ctx.textBaseline = "middle";
+          ctx.fillText("✓", b.x + b.w - 8, b.y + b.h / 2 + 1);
+        }
       }
 
       ctx.restore();
@@ -308,7 +377,6 @@
     const hintY = first.y - 36;
 
     ctx.save();
-    // Hint pill
     ctx.fillStyle = "rgba(15, 34, 22, 0.92)";
     ctx.strokeStyle = "#b7f598";
     ctx.lineWidth = 2;
@@ -323,7 +391,6 @@
     ctx.textBaseline = "middle";
     ctx.fillText("Jump here! (↑ / W / Space)", hintX, hintY - 2);
 
-    // Small pointer arrow
     ctx.fillStyle = "#b7f598";
     ctx.beginPath();
     ctx.moveTo(hintX - 6, hintY + 13);
@@ -338,10 +405,21 @@
     ctx.save();
     ctx.translate(player.x, player.y);
 
-    // Crisp rim for high contrast against background
+    // Distinct state styling for player: idle, selected, completed
+    if (player.state === "selected") {
+      ctx.shadowColor = "#ffe066";
+      ctx.shadowBlur = 12;
+      ctx.strokeStyle = "#ffe066";
+    } else if (player.state === "completed") {
+      ctx.shadowColor = "#7ef59b";
+      ctx.shadowBlur = 14;
+      ctx.strokeStyle = "#7ef59b";
+    } else {
+      ctx.strokeStyle = "#fff5e6";
+    }
+
     ctx.fillStyle = "#ff8c42";
-    ctx.strokeStyle = "#fff5e6";
-    ctx.lineWidth = 2;
+    ctx.lineWidth = player.state === "idle" ? 2 : 3;
     ctx.beginPath();
     ctx.arc(0, 0, player.radius, 0, Math.PI * 2);
     ctx.fill();
@@ -425,7 +503,16 @@
   restartBtn.addEventListener("click", startGame);
   barRetryBtn.addEventListener("click", startGame);
 
-  window.__canopyClimb = { mapPointerToCanvas, logicalWidth: W, logicalHeight: H };
+  window.__canopyClimb = {
+    mapPointerToCanvas,
+    resetGame,
+    getState: () => ({
+      player: { x: player.x, y: player.y, shape: player.shape, state: player.state, rest: player.rest },
+      branches: branches.map((b) => ({ id: b.id, x: b.x, y: b.y, shape: b.shape, state: b.state, rest: b.rest }))
+    }),
+    logicalWidth: W,
+    logicalHeight: H
+  };
 
   initLeaves();
   resetGame();
