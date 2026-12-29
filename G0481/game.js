@@ -40,7 +40,7 @@
     },
     2: {
       label: "LEVEL 2 · PROGRESS",
-      stressDelay: 0.25,
+      stressDelay: 0.28,
       totalGoalBranches: 4,
       branches: [
         { id: "base", x: 260, y: H - 48, w: 440, h: 18, unstable: false },
@@ -52,8 +52,8 @@
         { id: "goal", x: 410, y: H - 455, w: 150, h: 18, unstable: false, isGoal: true }
       ],
       blockers: [
-        { id: "blk-1", x: 320, y: H - 235, w: 44, h: 20, vx: 150, minX: 220, maxX: 660 },
-        { id: "blk-2", x: 540, y: H - 365, w: 44, h: 20, vx: -185, minX: 200, maxX: 680 }
+        { id: "blk-1", x: 320, y: H - 235, w: 44, h: 20, vx: 135, minX: 220, maxX: 660 },
+        { id: "blk-2", x: 540, y: H - 365, w: 44, h: 20, vx: -165, minX: 200, maxX: 680 }
       ]
     }
   };
