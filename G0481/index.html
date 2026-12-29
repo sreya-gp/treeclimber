@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Canopy Climb — G0481</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="game-shell">
+    <canvas id="gameCanvas" width="480" height="720" aria-label="Canopy Climb 2D Nature Game"></canvas>
+
+    <div id="hud" class="hud hidden">
+      <div class="hud-pill">
+        <span class="hud-label">HEIGHT</span>
+        <span id="scoreValue" class="hud-value">0 m</span>
+      </div>
+      <div class="hud-pill">
+        <span class="hud-label">BEST</span>
+        <span id="bestValue" class="hud-value">0 m</span>
+      </div>
+    </div>
+
+    <div id="startOverlay" class="overlay">
+      <div class="card">
+        <div class="badge">G0481 · NATURE ARCADE</div>
+        <h1>Canopy Climb</h1>
+        <p class="subtitle">
+          Leap up the ancient redwood! Land on sturdy mossy boughs and avoid
+          cracking, unstable branches.
+        </p>
+        <ul class="controls-list">
+          <li><span>← →</span> or <span>A D</span> Move left / right</li>
+          <li><span>↑</span> / <span>W</span> / <span>Space</span> Jump</li>
+        </ul>
+        <button id="startBtn" class="btn-primary" type="button">Start Climbing</button>
+      </div>
+    </div>
+
+    <div id="gameOverOverlay" class="overlay hidden">
+      <div class="card">
+        <div class="badge warn">BRANCH SNAPPED!</div>
+        <h2>Fell from the Canopy</h2>
+        <div class="stats-row">
+          <div class="stat-box">
+            <span class="stat-label">Height</span>
+            <span id="finalScore" class="stat-num">0 m</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Best</span>
+            <span id="finalBest" class="stat-num">0 m</span>
+          </div>
+        </div>
+        <button id="restartBtn" class="btn-primary" type="button">Climb Again</button>
+      </div>
+    </div>
+  </main>
+
+  <script src="game.js"></script>
+</body>
+</html>
