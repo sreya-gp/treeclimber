@@ -24,6 +24,7 @@
   let gameState = "start"; // "start" | "playing"
   let firstHintDone = false;
   let trainingComplete = false;
+  let completedCount = 0;
   let lastTime = 0;
 
   // Unified input state: keyboard and pointer map to the exact same actions
@@ -86,6 +87,7 @@
       stressTimer: 0,
       broken: false,
       fallVy: 0,
+      credited: false,
       isFirstTarget: Boolean(config.isFirstTarget),
       isGoal: Boolean(config.isGoal),
       state: "idle", // "idle" | "selected" | "completed"
@@ -98,6 +100,7 @@
         stressTimer: 0,
         broken: false,
         fallVy: 0,
+        credited: false,
         state: "idle"
       }
     };
@@ -149,6 +152,7 @@
   function resetGame() {
     firstHintDone = false;
     trainingComplete = false;
+    completedCount = 0;
     clearHeldInputs();
 
     player.x = player.rest.x;
@@ -171,6 +175,7 @@
         b.stressTimer = b.rest.stressTimer;
         b.broken = b.rest.broken;
         b.fallVy = b.rest.fallVy;
+        b.credited = b.rest.credited;
         b.state = b.rest.state;
       }
     }
@@ -238,19 +243,25 @@
 
     if (player.vy >= 0) {
       const currBottom = player.y + player.radius;
+      const spriteLeft = player.x - player.radius;
+      const spriteRight = player.x + player.radius;
       for (const b of branches) {
-        if (b.broken) continue;
-        const withinX = player.x + player.radius * 0.65 >= b.x && player.x - player.radius * 0.65 <= b.x + b.w;
+        if (b.broken === true) continue;
+        const withinX = spriteRight >= b.x && spriteLeft <= b.x + b.w;
         const crossedTop = prevBottom <= b.y + 6 && currBottom >= b.y;
         if (withinX && crossedTop) {
           player.y = b.y - player.radius;
           player.vy = 0;
           player.onGround = true;
 
-          if (b.unstable) {
+          if (b.unstable === true) {
             b.stressed = true;
             b.state = "selected";
           } else if (b.id !== "base") {
+            if (b.credited === false && b.state !== "completed") {
+              b.credited = true;
+              completedCount += 1;
+            }
             b.state = "completed";
           } else if (b.state !== "completed") {
             b.state = "selected";
