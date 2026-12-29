@@ -16,6 +16,7 @@
   const startBtn = document.getElementById("startBtn");
   const nextLevelBtn = document.getElementById("nextLevelBtn");
   const restartBtn = document.getElementById("restartBtn");
+  const playAgainBtn = document.getElementById("playAgainBtn");
   const barRetryBtn = document.getElementById("barRetryBtn");
   const muteBtn = document.getElementById("muteBtn");
 
@@ -279,8 +280,10 @@
     finalBest.textContent = `${elapsedTime.toFixed(1)}s`;
     if (isWin && currentLevel === 1) {
       nextLevelBtn.classList.remove("hidden");
+      playAgainBtn.classList.add("hidden");
     } else {
       nextLevelBtn.classList.add("hidden");
+      playAgainBtn.classList.remove("hidden");
     }
     gameOverOverlay.classList.remove("hidden");
   }
@@ -815,6 +818,10 @@
     startGame();
   });
   restartBtn.addEventListener("click", startGame);
+  playAgainBtn.addEventListener("click", () => {
+    currentLevel = 1;
+    startGame();
+  });
   barRetryBtn.addEventListener("click", startGame);
 
   window.__canopyClimb = {
