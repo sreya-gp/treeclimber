@@ -14,3 +14,20 @@
 - **Complete Winning Sequence**:
   - **Input**: Climb `base -> first -> mid-left -> goal` using `←`/`→` (`A`/`D`) and `↑`/`W`/`Space` (or equivalent canvas pointer clicks).
   - **Observed Result**: `LEVEL 1 · PROGRESS` reaches `3 / 3`, `SCORE` reaches `300`, `TIME` freezes, and the **LEVEL 1 COMPLETE — Canopy Reached!** overlay appears.
+
+## Static Release Notes (G0481 — Canopy Climb)
+
+- **Relative Paths**: `G0481/index.html` loads `./style.css` and `./game.js` via relative paths so the `G0481/` folder runs standalone from any static server.
+- **Controls**:
+  - `←` / `→` or `A` / `D`: Move left / right
+  - `↑` / `W` / `Space`: Jump
+  - **Pointer / Touch**: Click or tap/drag on the canvas to steer and jump
+  - `R`: Retry current level
+  - **Sound: On / Muted**: Toggle Web Audio cues (visual equivalents remain active when muted)
+- **Winning Steps**:
+  - **Level 1 (Training)**: Click **Start Climbing**, jump onto the highlighted first bough (`first`), then climb `mid-left` → `goal` (`3 / 3` sturdy boughs, `300` score) while avoiding the two unstable branches. Click **Next: Level 2** on the completion card.
+  - **Level 2**: Climb `base` → `l2-1` → `l2-2` → `l2-3` → `goal` (`4 / 4` sturdy boughs, `400` score) while avoiding unstable branches (`0.28s` stress delay) and timing jumps past the two patrolling blockers (`blk-1`, `blk-2`).
+- **AI Assistance & Team Changes**:
+  - Built and iterated `G0481/index.html`, `G0481/style.css`, and `G0481/game.js` with a single `requestAnimationFrame` loop, `960×540` logical canvas, bounding-rectangle pointer mapping, Web Audio cues with mute toggle, `prefers-reduced-motion` support, and removed the `__canopyClimb` debug hook for release.
+- **Open Issues**:
+  - Live Chrome DevTools browser verification was not run in this environment because `DevToolsActivePort` was unavailable; automated checks were run in Node.js.

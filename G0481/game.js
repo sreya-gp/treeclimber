@@ -824,28 +824,6 @@
   });
   barRetryBtn.addEventListener("click", startGame);
 
-  window.__canopyClimb = {
-    mapPointerToCanvas,
-    resetGame,
-    clearHeldInputs,
-    getActiveActions,
-    getState: () => ({
-      player: { x: player.x, y: player.y, shape: player.shape, state: player.state, rest: player.rest },
-      branches: branches.map((b) => ({
-        id: b.id,
-        x: b.x,
-        y: b.y,
-        shape: b.shape,
-        stressed: b.stressed,
-        broken: b.broken,
-        state: b.state,
-        rest: b.rest
-      }))
-    }),
-    logicalWidth: W,
-    logicalHeight: H
-  };
-
   initLeaves();
   resetGame();
   requestAnimationFrame(gameLoop);
