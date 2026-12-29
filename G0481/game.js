@@ -17,6 +17,7 @@
   const nextLevelBtn = document.getElementById("nextLevelBtn");
   const restartBtn = document.getElementById("restartBtn");
   const barRetryBtn = document.getElementById("barRetryBtn");
+  const muteBtn = document.getElementById("muteBtn");
 
   // Logical 960x540 single-screen training playfield
   const W = canvas.width;
@@ -72,6 +73,60 @@
     window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   let currentLevel = 1;
+  let isMuted = false;
+  let audioCtx = null;
+
+  function ensureAudio() {
+    if (isMuted) return null;
+    if (!audioCtx && typeof window !== "undefined") {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (Ctx) audioCtx = new Ctx();
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume();
+    }
+    return audioCtx;
+  }
+
+  function playCue(type) {
+    if (isMuted) return false;
+    const ctxAudio = ensureAudio();
+    if (!ctxAudio) return false;
+
+    const now = ctxAudio.currentTime;
+    const osc = ctxAudio.createOscillator();
+    const gain = ctxAudio.createGain();
+    osc.connect(gain);
+    gain.connect(ctxAudio.destination);
+
+    if (type === "valid") {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(440, now);
+      osc.frequency.exponentialRampToValueAtTime(660, now + 0.1);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+      osc.start(now);
+      osc.stop(now + 0.12);
+    } else if (type === "warning") {
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(190, now);
+      osc.frequency.linearRampToValueAtTime(130, now + 0.16);
+      gain.gain.setValueAtTime(0.1, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      osc.start(now);
+      osc.stop(now + 0.16);
+    } else if (type === "complete") {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(523.25, now);
+      osc.frequency.setValueAtTime(659.25, now + 0.09);
+      osc.frequency.setValueAtTime(783.99, now + 0.18);
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+      osc.start(now);
+      osc.stop(now + 0.3);
+    }
+    return true;
+  }
   let gameState = "start"; // "start" | "playing"
   let firstHintDone = false;
   let trainingComplete = false;
@@ -329,6 +384,7 @@
           player.onGround = true;
 
           if (b.unstable === true) {
+            if (!b.stressed) playCue("warning");
             b.stressed = true;
             b.state = "selected";
           } else if (b.id !== "base") {
@@ -337,6 +393,7 @@
               completedCount += 1;
               score += 100;
               b.successPulse = 1;
+              playCue("valid");
             }
             b.state = "completed";
           } else if (b.state !== "completed") {
@@ -352,6 +409,7 @@
             // Require every mandatory condition: all sturdy goal branches climbed
             if (completedCount === cfg.totalGoalBranches) {
               player.state = "completed";
+              playCue("complete");
               showOutcome(
                 true,
                 `LEVEL ${currentLevel} COMPLETE`,
@@ -406,6 +464,7 @@
         player.y + player.radius > blk.y &&
         player.y - player.radius < blk.y + blk.h
       ) {
+        playCue("warning");
         showOutcome(
           false,
           "BLOCKER HIT",
@@ -742,7 +801,15 @@
   // Clear all held inputs when window loses focus
   window.addEventListener("blur", clearHeldInputs);
 
-  startBtn.addEventListener("click", startGame);
+  muteBtn.addEventListener("click", () => {
+    isMuted = !isMuted;
+    muteBtn.textContent = isMuted ? "Sound: Muted" : "Sound: On";
+  });
+
+  startBtn.addEventListener("click", () => {
+    ensureAudio();
+    startGame();
+  });
   nextLevelBtn.addEventListener("click", () => {
     currentLevel = 2;
     startGame();
