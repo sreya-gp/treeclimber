@@ -40,19 +40,22 @@
 
       <div id="gameOverOverlay" class="overlay hidden">
         <div class="card">
-          <div class="badge warn">BRANCH SNAPPED!</div>
-          <h2>Fell from the Canopy</h2>
+          <div id="endBadge" class="badge">LEVEL 1 COMPLETE</div>
+          <h2 id="endTitle">Canopy Reached!</h2>
+          <p id="endReason" class="subtitle">
+            You climbed the redwood while avoiding unstable branches.
+          </p>
           <div class="stats-row">
             <div class="stat-box">
-              <span class="stat-label">Height</span>
-              <span id="finalScore" class="stat-num">0 m</span>
+              <span class="stat-label">Score</span>
+              <span id="finalScore" class="stat-num">0</span>
             </div>
             <div class="stat-box">
-              <span class="stat-label">Best</span>
-              <span id="finalBest" class="stat-num">0 m</span>
+              <span class="stat-label">Time</span>
+              <span id="finalBest" class="stat-num">0.0s</span>
             </div>
           </div>
-          <button id="restartBtn" class="btn-primary" type="button">Retry Climb</button>
+          <button id="restartBtn" class="btn-primary" type="button">Retry (R)</button>
         </div>
       </div>
     </main>
@@ -65,7 +68,7 @@
         <span class="sep">·</span>
         <span>Click/Tap canvas to steer &amp; jump</span>
       </div>
-      <button id="barRetryBtn" class="btn-secondary" type="button">Retry</button>
+      <button id="barRetryBtn" class="btn-secondary" type="button">Retry (R)</button>
     </footer>
   </div>
 

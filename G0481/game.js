@@ -8,6 +8,8 @@
   const timeValue = document.getElementById("timeValue");
   const startOverlay = document.getElementById("startOverlay");
   const gameOverOverlay = document.getElementById("gameOverOverlay");
+  const finalScore = document.getElementById("finalScore");
+  const finalBest = document.getElementById("finalBest");
   const startBtn = document.getElementById("startBtn");
   const restartBtn = document.getElementById("restartBtn");
   const barRetryBtn = document.getElementById("barRetryBtn");
@@ -291,6 +293,10 @@
           if (b.isGoal && !trainingComplete) {
             trainingComplete = true;
             player.state = "completed";
+            updateHud();
+            finalScore.textContent = `${score}`;
+            finalBest.textContent = `${elapsedTime.toFixed(1)}s`;
+            gameOverOverlay.classList.remove("hidden");
           }
           break;
         }
@@ -552,6 +558,10 @@
   }
 
   window.addEventListener("keydown", (e) => {
+    if (e.code === "KeyR") {
+      startGame();
+      return;
+    }
     if (e.code === "ArrowLeft" || e.code === "KeyA") keyInput.left = true;
     if (e.code === "ArrowRight" || e.code === "KeyD") keyInput.right = true;
     if (e.code === "ArrowUp" || e.code === "KeyW" || e.code === "Space") {
