@@ -5,6 +5,7 @@
   const hud = document.getElementById("hud");
   const scoreValue = document.getElementById("scoreValue");
   const bestValue = document.getElementById("bestValue");
+  const timeValue = document.getElementById("timeValue");
   const startOverlay = document.getElementById("startOverlay");
   const gameOverOverlay = document.getElementById("gameOverOverlay");
   const startBtn = document.getElementById("startBtn");
@@ -25,6 +26,9 @@
   let firstHintDone = false;
   let trainingComplete = false;
   let completedCount = 0;
+  let score = 0;
+  let elapsedTime = 0;
+  const TOTAL_GOAL_BRANCHES = 3; // first, mid-left, goal
   let lastTime = 0;
 
   // Unified input state: keyboard and pointer map to the exact same actions
@@ -149,10 +153,18 @@
     ];
   }
 
+  function updateHud() {
+    scoreValue.textContent = `${completedCount} / ${TOTAL_GOAL_BRANCHES}`;
+    bestValue.textContent = `${score}`;
+    timeValue.textContent = `${elapsedTime.toFixed(1)}s`;
+  }
+
   function resetGame() {
     firstHintDone = false;
     trainingComplete = false;
     completedCount = 0;
+    score = 0;
+    elapsedTime = 0;
     clearHeldInputs();
 
     player.x = player.rest.x;
@@ -180,8 +192,7 @@
       }
     }
 
-    scoreValue.textContent = "Step 1";
-    bestValue.textContent = "Training";
+    updateHud();
   }
 
   function startGame() {
@@ -203,6 +214,11 @@
     }
 
     if (gameState !== "playing") return;
+
+    // Update elapsed time only while training is active; freeze on completion
+    if (!trainingComplete) {
+      elapsedTime += dt;
+    }
 
     const actions = getActiveActions();
 
@@ -261,6 +277,7 @@
             if (b.credited === false && b.state !== "completed") {
               b.credited = true;
               completedCount += 1;
+              score += 100;
             }
             b.state = "completed";
           } else if (b.state !== "completed") {
@@ -269,13 +286,11 @@
 
           if (b.isFirstTarget && !firstHintDone) {
             firstHintDone = true;
-            scoreValue.textContent = "Climbing";
           }
 
           if (b.isGoal && !trainingComplete) {
             trainingComplete = true;
             player.state = "completed";
-            scoreValue.textContent = "Canopy!";
           }
           break;
         }
@@ -301,6 +316,13 @@
       player.y = H - 20 - player.radius;
       player.vy = 0;
       player.onGround = true;
+    }
+
+    // Keep HUD synced with game state (frozen once trainingComplete is true)
+    if (!trainingComplete) {
+      updateHud();
+    } else {
+      updateHud();
     }
   }
 
